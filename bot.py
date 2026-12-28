@@ -1,3 +1,5 @@
+import threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
 import os
 import json
 from datetime import date, time
@@ -132,8 +134,20 @@ async def cmd_progreso(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     await update.message.reply_text(msg, parse_mode="Markdown")
 
+def run_health_server():
+    port = int(os.getenv("PORT", "10000"))
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"Saturno OK")
+        def log_message(self, format, *args):
+            pass  # Silencia logs innecesarios
+    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
+
 def main():
     db.init_db()
+    threading.Thread(target=run_health_server, daemon=True).start()
     app = Application.builder().token(os.getenv("TELEGRAM_TOKEN")).build()
 
     app.add_handler(CommandHandler("start", start))
