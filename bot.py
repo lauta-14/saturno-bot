@@ -2,7 +2,7 @@ import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 import os
 import json
-from datetime import date, time
+from datetime import date, time, datetime
 from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 from google import genai
@@ -89,16 +89,37 @@ async def morning_summary(context: ContextTypes.DEFAULT_TYPE):
     today = date.today().isoformat()
     tasks = db.get_tasks_for_date(today)
 
-    lines = ["☀️ **¡Buen día! Esto es lo que tenés para hoy:**\n"]
+    # 1. Saludo dinámico según la hora en Argentina
+    hour = datetime.now(TZ).hour
+    if 5 <= hour < 12:
+        greeting = "☀️ *¡Buen día!*"
+    elif 12 <= hour < 20:
+        greeting = "🌤️ *¡Buenas tardes!*"
+    else:
+        greeting = "🌙 *¡Buenas noches!*"
+
+    lines = [f"{greeting} Esto es lo que tenés para hoy:\n"]
+
+    # 2. Separación clara entre categoría/materia y tarea
     if not tasks:
         lines.append("No tenés tareas agendadas para hoy. ¡Mandame si querés sumar algo!")
     else:
         for t in tasks:
-            tag = f"[{t['subject']}] " if t["subject"] else f"[{t['category']}] "
+            tag = t["subject"] if t["subject"] else t["category"]
             arrastre = " 🔁" if t["rolled_over"] > 0 else ""
-            lines.append(f"• {tag}{t['title']}{arrastre}")
+            lines.append(f"• *{tag}:* {t['title']}{arrastre}")
 
-    lines.append("\n📌 *Chequeo rápido:* ¿Alguna novedad con la sucesión, mensajes por responder o algo para ordenar hoy?")
+    # 3. Chequeo rápido general o adaptado a tareas de seguimiento / arrastradas
+    seguimientos = [t["title"] for t in tasks if t["category"] == "Seguimiento"]
+    arrastradas = [t["title"] for t in tasks if t["rolled_over"] > 0]
+
+    if seguimientos:
+        lines.append(f"\n📌 *Chequeo rápido:* ¿Alguna novedad con _{seguimientos[0]}_?")
+    elif arrastradas:
+        lines.append(f"\n📌 *Chequeo rápido:* ¿Cómo venís con _{arrastradas[0]}_? Si querés lo reprogramamos.")
+    else:
+        lines.append("\n📌 *Chequeo rápido:* ¿Querés sumar algún pendiente o reorganizar algo de hoy?")
+
     await context.bot.send_message(chat_id=TARGET_CHAT_ID, text="\n".join(lines), parse_mode="Markdown")
 
 async def night_checkin(context: ContextTypes.DEFAULT_TYPE):
